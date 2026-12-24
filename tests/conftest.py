@@ -9,6 +9,7 @@ HOST = os.environ.get("TEST_DATABASE_HOST", "localhost:5432")
 SERVER = f"postgresql://twiggy:twiggy@{HOST}"
 # Must be set before anything from app/ is imported.
 os.environ["DATABASE_URL"] = f"{SERVER}/twiggy_test"
+os.environ["JWT_SECRET"] = "test-secret-that-is-long-enough-for-hs256"
 
 
 @pytest.fixture(scope="session", autouse=True)
