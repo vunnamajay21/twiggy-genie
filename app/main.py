@@ -9,6 +9,7 @@ from sqlmodel import Session, func, select
 
 from app.db import create_tables, get_session
 from app.models import Dish, Restaurant
+from app.routes import users
 
 
 @asynccontextmanager
@@ -18,6 +19,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="Twiggy Commerce API", lifespan=lifespan)
+app.include_router(users.router)
 
 
 @app.get("/health")
