@@ -1,0 +1,49 @@
+"""Shared test setup. Tests use their own database, never your development one."""
+
+import os
+
+import psycopg
+import pytest
+
+HOST = os.environ.get("TEST_DATABASE_HOST", "localhost:5432")
+SERVER = f"postgresql://twiggy:twiggy@{HOST}"
+# Must be set before anything from app/ is imported.
+os.environ["DATABASE_URL"] = f"{SERVER}/twiggy_test"
+
+
+@pytest.fixture(scope="session", autouse=True)
+def database():
+    with psycopg.connect(f"{SERVER}/twiggy", autocommit=True) as connection:
+        connection.execute("DROP DATABASE IF EXISTS twiggy_test WITH (FORCE)")
+        connection.execute("CREATE DATABASE twiggy_test")
+
+    from sqlmodel import Session
+
+    from app.db import create_tables, engine
+    from app.seed import seed
+
+    create_tables()
+    with Session(engine) as session:
+        seed(session)
+    yield
+    engine.dispose()
+
+
+@pytest.fixture
+def session():
+    from sqlmodel import Session
+
+    from app.db import engine
+
+    with Session(engine) as session:
+        yield session
+
+
+@pytest.fixture
+def client():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    with TestClient(app) as client:
+        yield client
