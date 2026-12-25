@@ -2,14 +2,15 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Annotated
 
-from fastapi import Depends, FastAPI
-from sqlmodel import Session, func, select
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from sqlmodel import func, select
 
-from app.db import create_tables, get_session
+from app.db import DbSession, create_tables
+from app.errors import TwiggyError
 from app.models import Dish, Restaurant
-from app.routes import users
+from app.routes import catalogue, users
 
 
 @asynccontextmanager
@@ -20,10 +21,16 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Twiggy Commerce API", lifespan=lifespan)
 app.include_router(users.router)
+app.include_router(catalogue.router)
+
+
+@app.exception_handler(TwiggyError)
+def show_error(_: Request, error: TwiggyError) -> JSONResponse:
+    return JSONResponse({"code": error.code, "detail": error.message}, error.status)
 
 
 @app.get("/health")
-def health(session: Annotated[Session, Depends(get_session)]) -> dict[str, str | int]:
+def health(session: DbSession) -> dict[str, str | int]:
     """Shows that the API is up and can read the database."""
     return {
         "status": "ok",

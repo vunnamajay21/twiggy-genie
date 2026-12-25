@@ -48,3 +48,15 @@ def client():
 
     with TestClient(app) as client:
         yield client
+
+
+@pytest.fixture
+def log_in_as(client):
+    """Create a test user with this profile and return their request headers."""
+
+    def log_in(diet="nonveg", allergens=(), city="Bengaluru", budget=None):
+        profile = {"diet": diet, "allergens": list(allergens), "city": city, "budget": budget}
+        token = client.post("/api/eval/token", json=profile).json()["token"]
+        return {"Authorization": f"Bearer {token}"}
+
+    return log_in

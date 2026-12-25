@@ -1,19 +1,16 @@
 """Sign up, log in, profile, and the test-token endpoint."""
 
-from typing import Annotated
-
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, HTTPException, status
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, select
+from sqlmodel import select
 
-from app.db import get_session
+from app.db import DbSession
 from app.models import User
 from app.normalise import CITIES
 from app.schemas import EvalProfile, LogIn, Profile, ProfileUpdate, SignUp, Token
 from app.security import CurrentUser, create_token, hash_password, password_matches
 
 router = APIRouter(prefix="/api", tags=["users"])
-DbSession = Annotated[Session, Depends(get_session)]
 
 
 @router.post("/auth/signup", status_code=status.HTTP_201_CREATED)

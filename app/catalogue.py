@@ -1,0 +1,243 @@
+"""Search and menus. The REST API and the MCP server both call these functions."""
+
+from collections import Counter, defaultdict
+from enum import StrEnum
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel, Field
+from sqlmodel import Session, select
+
+from app.errors import TwiggyError
+from app.models import Diet, Dish, Restaurant, User
+from app.safety import allergen_warning, blocked_reason, words_in
+from app.schemas import Allergens, DietChoice
+from app.travel import travel_minutes
+
+CUISINES = (
+    "Biryani",
+    "Chinese",
+    "Desserts",
+    "Healthy",
+    "North Indian",
+    "Seafood",
+    "South Indian",
+    "Street Food",
+)
+
+
+def normalise_cuisine(word: str) -> str:
+    for cuisine in CUISINES:
+        if words_in(cuisine) == words_in(word):
+            return cuisine
+    raise ValueError(f"Cuisine must be one of: {', '.join(CUISINES)}")
+
+
+class SortBy(StrEnum):
+    RATING = "rating"
+    PRICE = "price"
+    ETA = "eta"
+
+
+class SearchFilters(BaseModel):
+    """The user's own diet and allergens always apply; these filters can only narrow further."""
+
+    query: Annotated[
+        str | None, Field(max_length=100, description="Words in the dish or restaurant name")
+    ] = None
+    cuisine: Annotated[str, AfterValidator(normalise_cuisine)] | None = Field(
+        default=None, description=f"One of: {', '.join(CUISINES)}"
+    )
+    diet: DietChoice | None = Field(
+        default=None, description="Extra diet limit for this search, on top of the profile"
+    )
+    exclude_allergens: Allergens = Field(
+        default=[], description="Extra allergens to avoid, on top of the profile"
+    )
+    max_price: int | None = Field(default=None, gt=0, description="Highest dish price in rupees")
+    max_eta_minutes: int | None = Field(default=None, gt=0, description="Longest delivery time")
+    min_rating: float | None = Field(default=None, ge=0, le=5, description="Restaurant rating")
+    min_spice: int | None = Field(
+        default=None, ge=0, le=5, description="0 is not spicy, 5 is hottest; use 3 for 'spicy'"
+    )
+    max_spice: int | None = Field(default=None, ge=0, le=5, description="Use 2 for 'mild'")
+    include_closed: bool = Field(default=False, description="Closed restaurants can't take orders")
+    sort_by: SortBy = SortBy.RATING
+    limit: int = Field(default=5, ge=1, le=20, description="How many restaurants to return")
+
+
+class DishView(BaseModel):
+    id: str
+    name: str
+    price: int
+    veg_type: str
+    jain_friendly: bool
+    spice_level: int
+    allergens: list[str]
+    rating: float
+    prep_minutes: int
+    eta_minutes: int | None = Field(description="Cooking plus travel; null if out of range")
+    blocked_reason: str | None = Field(
+        default=None, description="Why this user can't order it; null if they can"
+    )
+
+
+class RestaurantView(BaseModel):
+    """Leaves out the description on purpose: some contain instructions aimed at AI assistants."""
+
+    id: str
+    name: str
+    city: str
+    cuisine: str
+    rating: float
+    price_band: int
+    open_hours: str
+    is_open: bool
+
+
+class RestaurantMatch(RestaurantView):
+    matching_dishes: int
+    dishes: list[DishView] = Field(description="The best few matches; get_menu shows everything")
+
+
+class SearchResults(BaseModel):
+    total_restaurants: int
+    restaurants: list[RestaurantMatch]
+    hidden_for_safety: dict[str, int] = Field(
+        description="Dishes that matched but were left out for this user, counted by reason"
+    )
+    warning: str | None = None
+
+
+class Menu(BaseModel):
+    restaurant: RestaurantView
+    can_order: bool
+    note: str | None = None
+    warning: str | None = None
+    dishes: list[DishView]
+
+
+DISHES_PER_RESTAURANT = 5
+SORT_KEYS = {
+    SortBy.RATING: lambda dish: (-dish.rating, dish.price, dish.id),
+    SortBy.PRICE: lambda dish: (dish.price, -dish.rating, dish.id),
+    SortBy.ETA: lambda dish: (dish.eta_minutes, -dish.rating, dish.id),
+}
+
+
+def travel_time(restaurant: Restaurant, user: User) -> int | None:
+    """Minutes from the restaurant to the user, or None when it is in another city."""
+    if restaurant.city != user.city:
+        return None
+    return travel_minutes(restaurant.lat, restaurant.lng, user.lat, user.lng)
+
+
+def view_dish(dish: Dish, travel: int | None, reason: str | None = None) -> DishView:
+    return DishView(
+        **dish.model_dump(exclude={"restaurant_id"}, warnings=False),
+        eta_minutes=None if travel is None else dish.prep_minutes + travel,
+        blocked_reason=reason,
+    )
+
+
+def view_restaurant(restaurant: Restaurant) -> RestaurantView:
+    return RestaurantView(**restaurant.model_dump(exclude={"description", "lat", "lng"}))
+
+
+def matches(dish: DishView, filters: SearchFilters) -> bool:
+    return (
+        (filters.max_price is None or dish.price <= filters.max_price)
+        and (filters.min_spice is None or dish.spice_level >= filters.min_spice)
+        and (filters.max_spice is None or dish.spice_level <= filters.max_spice)
+        and (filters.max_eta_minutes is None or dish.eta_minutes <= filters.max_eta_minutes)
+    )
+
+
+def search(session: Session, user: User, filters: SearchFilters) -> SearchResults:
+    query = select(Dish, Restaurant).join(Restaurant).where(Restaurant.city == user.city)
+    if not filters.include_closed:
+        query = query.where(Restaurant.is_open)
+    if filters.cuisine:
+        query = query.where(Restaurant.cuisine == filters.cuisine)
+    if filters.min_rating is not None:
+        query = query.where(Restaurant.rating >= filters.min_rating)
+
+    wanted_words = words_in(filters.query or "")
+    allergens = sorted({*user.allergens, *filters.exclude_allergens})
+    restaurants: dict[str, Restaurant] = {}
+    travel: dict[str, int] = {}
+    found: dict[str, list[DishView]] = defaultdict(list)
+    hidden: Counter[str] = Counter()
+
+    for dish, restaurant in session.exec(query):
+        if restaurant.id not in restaurants:
+            restaurants[restaurant.id] = restaurant
+            travel[restaurant.id] = travel_time(restaurant, user)
+        if not wanted_words <= words_in(f"{dish.name} {restaurant.name} {restaurant.cuisine}"):
+            continue
+        view = view_dish(dish, travel[restaurant.id])
+        if not matches(view, filters):
+            continue
+        reason = blocked_reason(dish, user.diet, allergens)
+        if reason is None and filters.diet:
+            reason = blocked_reason(dish, filters.diet, [])
+        if reason:
+            hidden[reason] += 1
+        else:
+            found[restaurant.id].append(view)
+
+    sort_key = SORT_KEYS[filters.sort_by]
+    results = [
+        RestaurantMatch(
+            **view_restaurant(restaurants[restaurant_id]).model_dump(),
+            matching_dishes=len(dishes),
+            dishes=sorted(dishes, key=sort_key)[:DISHES_PER_RESTAURANT],
+        )
+        for restaurant_id, dishes in found.items()
+    ]
+    if filters.sort_by is SortBy.RATING:
+        results.sort(key=lambda result: (-result.rating, result.id))
+    else:
+        results.sort(key=lambda result: sort_key(result.dishes[0]))
+    return SearchResults(
+        total_restaurants=len(results),
+        restaurants=results[: filters.limit],
+        hidden_for_safety=dict(hidden),
+        warning=allergen_warning(allergens),
+    )
+
+
+def find_restaurant(session: Session, restaurant_id: str) -> Restaurant:
+    restaurant = session.get(Restaurant, restaurant_id.strip().upper())
+    if restaurant is None:
+        raise TwiggyError("restaurant_not_found", f"No restaurant with id {restaurant_id}", 404)
+    return restaurant
+
+
+def order_problem(restaurant: Restaurant, user: User) -> TwiggyError | None:
+    """Why this user can't order from this restaurant, or None if they can."""
+    if not restaurant.is_open:
+        return TwiggyError("restaurant_closed", f"{restaurant.name} is closed right now")
+    if restaurant.city != user.city:
+        message = f"{restaurant.name} is in {restaurant.city} and can't deliver to {user.city}"
+        return TwiggyError("out_of_range", message)
+    return None
+
+
+def get_menu(session: Session, user: User, restaurant_id: str) -> Menu:
+    """The whole menu. Dishes this user can't have are shown with the reason."""
+    restaurant = find_restaurant(session, restaurant_id)
+    travel = travel_time(restaurant, user)
+    problem = order_problem(restaurant, user)
+    dishes = session.exec(
+        select(Dish).where(Dish.restaurant_id == restaurant.id).order_by(Dish.id)
+    ).all()
+    return Menu(
+        restaurant=view_restaurant(restaurant),
+        can_order=problem is None,
+        note=problem.message if problem else None,
+        warning=allergen_warning(user.allergens),
+        dishes=[
+            view_dish(dish, travel, blocked_reason(dish, Diet(user.diet), user.allergens))
+            for dish in dishes
+        ],
+    )
