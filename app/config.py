@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     database_url: str
     jwt_secret: SecretStr = Field(min_length=32)
     token_days: int = 7
+    # How long the order simulator spends in each status.
+    simulator_step_seconds: int = Field(default=30, gt=0)
 
     @field_validator("database_url")
     @classmethod

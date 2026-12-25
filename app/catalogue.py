@@ -53,7 +53,11 @@ class SearchFilters(BaseModel):
     exclude_allergens: Allergens = Field(
         default=[], description="Extra allergens to avoid, on top of the profile"
     )
-    max_price: int | None = Field(default=None, gt=0, description="Highest dish price in rupees")
+    max_price: int | None = Field(
+        default=None,
+        gt=0,
+        description="Highest dish price in rupees. Uses the profile's budget when left out",
+    )
     max_eta_minutes: int | None = Field(default=None, gt=0, description="Longest delivery time")
     min_rating: float | None = Field(default=None, ge=0, le=5, description="Restaurant rating")
     min_spice: int | None = Field(
@@ -105,6 +109,7 @@ class SearchResults(BaseModel):
     hidden_for_safety: dict[str, int] = Field(
         description="Dishes that matched but were left out for this user, counted by reason"
     )
+    max_price_used: int | None = Field(description="The price limit that was applied, if any")
     warning: str | None = None
 
 
@@ -153,6 +158,9 @@ def matches(dish: DishView, filters: SearchFilters) -> bool:
 
 
 def search(session: Session, user: User, filters: SearchFilters) -> SearchResults:
+    if filters.max_price is None and user.default_budget:
+        filters = filters.model_copy(update={"max_price": user.default_budget})
+
     query = select(Dish, Restaurant).join(Restaurant).where(Restaurant.city == user.city)
     if not filters.include_closed:
         query = query.where(Restaurant.is_open)
@@ -202,6 +210,7 @@ def search(session: Session, user: User, filters: SearchFilters) -> SearchResult
         total_restaurants=len(results),
         restaurants=results[: filters.limit],
         hidden_for_safety=dict(hidden),
+        max_price_used=filters.max_price,
         warning=allergen_warning(allergens),
     )
 

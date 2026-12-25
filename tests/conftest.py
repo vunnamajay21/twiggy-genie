@@ -7,16 +7,18 @@ import pytest
 
 HOST = os.environ.get("TEST_DATABASE_HOST", "localhost:5432")
 SERVER = f"postgresql://twiggy:twiggy@{HOST}"
+# Tests run in parallel, and each worker gets its own database.
+DATABASE = f"twiggy_test_{os.environ.get('PYTEST_XDIST_WORKER', 'main')}"
 # Must be set before anything from app/ is imported.
-os.environ["DATABASE_URL"] = f"{SERVER}/twiggy_test"
+os.environ["DATABASE_URL"] = f"{SERVER}/{DATABASE}"
 os.environ["JWT_SECRET"] = "test-secret-that-is-long-enough-for-hs256"
 
 
 @pytest.fixture(scope="session", autouse=True)
 def database():
     with psycopg.connect(f"{SERVER}/twiggy", autocommit=True) as connection:
-        connection.execute("DROP DATABASE IF EXISTS twiggy_test WITH (FORCE)")
-        connection.execute("CREATE DATABASE twiggy_test")
+        connection.execute(f"DROP DATABASE IF EXISTS {DATABASE} WITH (FORCE)")
+        connection.execute(f"CREATE DATABASE {DATABASE}")
 
     from sqlmodel import Session
 
@@ -28,6 +30,8 @@ def database():
         seed(session)
     yield
     engine.dispose()
+    with psycopg.connect(f"{SERVER}/twiggy", autocommit=True) as connection:
+        connection.execute(f"DROP DATABASE IF EXISTS {DATABASE} WITH (FORCE)")
 
 
 @pytest.fixture

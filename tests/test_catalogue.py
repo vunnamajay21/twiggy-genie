@@ -174,3 +174,11 @@ def test_first_sample_intent_can_be_met(search):
         {"diet": "veg", "allergens": ["peanut"]}, max_price=300, max_eta_minutes=30, min_spice=3
     )
     assert dishes_in(results), json.dumps(results)
+
+
+def test_profile_budget_is_the_default_price_limit(search):
+    results = search({"budget": 200}, limit=20)
+    assert results["max_price_used"] == 200
+    assert all(dish["price"] <= 200 for dish in dishes_in(results))
+    raised = search({"budget": 200}, max_price=500, sort_by="price", limit=20)
+    assert any(dish["price"] > 200 for dish in dishes_in(raised))

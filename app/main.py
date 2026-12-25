@@ -10,7 +10,7 @@ from sqlmodel import func, select
 from app.db import DbSession, create_tables
 from app.errors import TwiggyError
 from app.models import Dish, Restaurant
-from app.routes import catalogue, users
+from app.routes import catalogue, orders, users
 
 
 @asynccontextmanager
@@ -22,6 +22,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="Twiggy Commerce API", lifespan=lifespan)
 app.include_router(users.router)
 app.include_router(catalogue.router)
+app.include_router(orders.router)
 
 
 @app.exception_handler(TwiggyError)
