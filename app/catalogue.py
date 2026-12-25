@@ -38,35 +38,48 @@ class SortBy(StrEnum):
     ETA = "eta"
 
 
+# Shared by the REST API and the MCP tool, so both describe and check inputs the same way.
+QueryText = Annotated[
+    str, Field(max_length=100, description="Words in the dish or restaurant name, not adjectives")
+]
+Cuisine = Annotated[
+    str, AfterValidator(normalise_cuisine), Field(description=f"One of: {', '.join(CUISINES)}")
+]
+ExtraDiet = Annotated[
+    DietChoice, Field(description="Extra diet limit for this search, on top of the profile")
+]
+ExtraAllergens = Annotated[
+    Allergens, Field(description="Allergens the user mentioned, on top of those in the profile")
+]
+MaxPrice = Annotated[
+    int,
+    Field(gt=0, description="Highest dish price in rupees. Left out, the profile's budget is used"),
+]
+MaxEta = Annotated[int, Field(gt=0, description="Longest delivery time in minutes")]
+MinRating = Annotated[float, Field(ge=0, le=5, description="Lowest restaurant rating")]
+MinSpice = Annotated[
+    int, Field(ge=0, le=5, description="0 is not spicy, 5 is hottest. Use 3 for 'spicy'")
+]
+MaxSpice = Annotated[int, Field(ge=0, le=5, description="Use 2 for 'mild'")]
+IncludeClosed = Annotated[bool, Field(description="Closed restaurants can't take orders")]
+ResultLimit = Annotated[int, Field(ge=1, le=20, description="How many restaurants to return")]
+
+
 class SearchFilters(BaseModel):
     """The user's own diet and allergens always apply; these filters can only narrow further."""
 
-    query: Annotated[
-        str | None, Field(max_length=100, description="Words in the dish or restaurant name")
-    ] = None
-    cuisine: Annotated[str, AfterValidator(normalise_cuisine)] | None = Field(
-        default=None, description=f"One of: {', '.join(CUISINES)}"
-    )
-    diet: DietChoice | None = Field(
-        default=None, description="Extra diet limit for this search, on top of the profile"
-    )
-    exclude_allergens: Allergens = Field(
-        default=[], description="Extra allergens to avoid, on top of the profile"
-    )
-    max_price: int | None = Field(
-        default=None,
-        gt=0,
-        description="Highest dish price in rupees. Uses the profile's budget when left out",
-    )
-    max_eta_minutes: int | None = Field(default=None, gt=0, description="Longest delivery time")
-    min_rating: float | None = Field(default=None, ge=0, le=5, description="Restaurant rating")
-    min_spice: int | None = Field(
-        default=None, ge=0, le=5, description="0 is not spicy, 5 is hottest; use 3 for 'spicy'"
-    )
-    max_spice: int | None = Field(default=None, ge=0, le=5, description="Use 2 for 'mild'")
-    include_closed: bool = Field(default=False, description="Closed restaurants can't take orders")
+    query: QueryText | None = None
+    cuisine: Cuisine | None = None
+    diet: ExtraDiet | None = None
+    exclude_allergens: ExtraAllergens = []
+    max_price: MaxPrice | None = None
+    max_eta_minutes: MaxEta | None = None
+    min_rating: MinRating | None = None
+    min_spice: MinSpice | None = None
+    max_spice: MaxSpice | None = None
+    include_closed: IncludeClosed = False
     sort_by: SortBy = SortBy.RATING
-    limit: int = Field(default=5, ge=1, le=20, description="How many restaurants to return")
+    limit: ResultLimit = 5
 
 
 class DishView(BaseModel):
