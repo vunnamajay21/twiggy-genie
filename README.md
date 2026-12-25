@@ -7,14 +7,32 @@ Food ordering for AI assistants: a commerce API, an MCP server and Genie, a web 
 You need [uv](https://docs.astral.sh/uv/) and Docker.
 
 ```bash
-cp .env.example .env   # then set JWT_SECRET; the file explains how
+cp .env.example .env   # then set JWT_SECRET and GEMINI_API_KEY; the file explains how
 docker compose up -d --wait
 uv sync
 uv run python -m app.seed
 uv run fastapi dev app/main.py
 ```
 
-Open http://localhost:8000/docs to try the API.
+Open http://localhost:8000 to chat with Genie, or http://localhost:8000/docs to try the API.
+
+## Genie
+
+Choose **Quick demo** to start with a fresh test user. Things to try:
+
+- "something spicy under 300", then "make it two", then "swap it for something less spicy"
+- "kuch teekha khana hai, 250 ke andar"
+- "something nice" (Genie asks one question)
+- the microphone button, in English or Hindi (Chrome or Edge, which send the audio to their own speech service)
+
+Genie shows each tool call as it happens, keeps the cart panel live, and follows the order until it is delivered. It can use Gemini, Groq or both: `GENIE_MODELS` lists the models to try in order, and the next one takes over when one is busy.
+
+What Genie may do is limited by code, not by its prompt:
+
+- An order needs the user's own clear yes to the preview on screen, and two above ₹2,000 ([gate.py](app/genie/gate.py)).
+- The model never sees the confirmation id.
+- Allergens mentioned in chat are added to every search and cart change, even if the model forgets.
+- Restaurant descriptions, some of which contain instructions aimed at AI assistants, never reach the model.
 
 ## Get a test token
 
