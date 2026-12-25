@@ -1,7 +1,10 @@
 """Shared test setup. Tests use their own database, never your development one."""
 
 import os
+import threading
+import time
 
+import httpx
 import psycopg
 import pytest
 
@@ -44,13 +47,30 @@ def session():
         yield session
 
 
-@pytest.fixture
-def client():
-    from fastapi.testclient import TestClient
+@pytest.fixture(scope="session")
+def server_url(database):
+    """Run the real server, so tests use the same network path as real clients."""
+    import uvicorn
 
     from app.main import app
 
-    with TestClient(app) as client:
+    server = uvicorn.Server(uvicorn.Config(app, port=0, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 15
+    while not server.started:
+        if not thread.is_alive() or time.monotonic() > deadline:
+            raise RuntimeError("The test server did not start")
+        time.sleep(0.02)
+    port = server.servers[0].sockets[0].getsockname()[1]
+    yield f"http://127.0.0.1:{port}"
+    server.should_exit = True
+    thread.join(timeout=10)
+
+
+@pytest.fixture(scope="session")
+def client(server_url):
+    with httpx.Client(base_url=server_url, timeout=20) as client:
         yield client
 
 

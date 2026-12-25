@@ -9,6 +9,7 @@ from sqlmodel import func, select
 
 from app.db import DbSession, create_tables
 from app.errors import TwiggyError
+from app.mcp_server import mcp, mcp_app
 from app.models import Dish, Restaurant
 from app.routes import catalogue, orders, users
 
@@ -16,7 +17,9 @@ from app.routes import catalogue, orders, users
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     create_tables()
-    yield
+    # A mounted app's own startup never runs, so the MCP session manager is started here.
+    async with mcp.session_manager.run():
+        yield
 
 
 app = FastAPI(title="Twiggy Commerce API", lifespan=lifespan)
@@ -38,3 +41,7 @@ def health(session: DbSession) -> dict[str, str | int]:
         "restaurants": session.exec(select(func.count()).select_from(Restaurant)).one(),
         "dishes": session.exec(select(func.count()).select_from(Dish)).one(),
     }
+
+
+# Serves /mcp. This matches every remaining path, so it must stay last.
+app.mount("/", mcp_app)
