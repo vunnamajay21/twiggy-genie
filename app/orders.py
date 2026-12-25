@@ -120,8 +120,10 @@ def take_snapshot(cart: CartView, user: User) -> dict:
     }
 
 
-def orderable_cart(session: Session, user: User) -> CartView:
-    cart = view_cart(session, user)
+def orderable_cart(
+    session: Session, user: User, exclude_allergens: list[str] | None = None
+) -> CartView:
+    cart = view_cart(session, user, exclude_allergens)
     if not cart.items:
         raise TwiggyError("cart_empty", "The cart is empty")
     if cart.problems:
@@ -129,9 +131,11 @@ def orderable_cart(session: Session, user: User) -> CartView:
     return cart
 
 
-def preview_order(session: Session, user: User) -> PreviewView:
+def preview_order(
+    session: Session, user: User, exclude_allergens: list[str] | None = None
+) -> PreviewView:
     lock_user(session, user)
-    cart = orderable_cart(session, user)
+    cart = orderable_cart(session, user, exclude_allergens)
     preview = OrderPreview(
         id=f"cnf_{secrets.token_urlsafe(16)}",
         user_id=user.id,

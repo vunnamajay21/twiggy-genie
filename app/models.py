@@ -128,3 +128,15 @@ class OrderItem(SQLModel, table=True):
     name: str
     price: int
     quantity: int
+
+
+class Chat(SQLModel, table=True):
+    """Each user's current conversation with Genie."""
+
+    user_id: UUID = Field(foreign_key="users.id", primary_key=True)
+    # Exactly as sent to the model, including tool calls and their results.
+    messages: list[dict] = Field(sa_column=Column(JSONB, nullable=False))
+    # Allergens mentioned in this chat, on top of the profile's.
+    avoid: list[str] = Field(sa_column=Column(ARRAY(String), nullable=False))
+    # The preview waiting for the user's yes.
+    pending: dict | None = Field(default=None, sa_column=Column(JSONB(none_as_null=True)))

@@ -186,14 +186,16 @@ def view_cart() -> CartView:
 
 
 @mcp.tool(annotations=CHANGES_CART)
-def preview_order() -> PreviewView:
+def preview_order(
+    exclude_allergens: ExtraAllergens = [],  # noqa: B006  (never changed)
+) -> PreviewView:
     """Get the final summary and a confirmation id. This does not place the order.
 
     Show the user the dishes, total, address, delivery time and warnings, then wait for their yes.
     Any later change to the cart needs a new preview.
     """
     with signed_in() as (session, user):
-        return orders.preview_order(session, user)
+        return orders.preview_order(session, user, exclude_allergens)
 
 
 @mcp.tool(annotations=CHANGES_ORDER)

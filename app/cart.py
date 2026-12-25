@@ -56,7 +56,8 @@ def check_quantity(quantity: int, lowest: int) -> None:
         raise TwiggyError("invalid_quantity", message, 422)
 
 
-def view_cart(session: Session, user: User) -> CartView:
+def view_cart(session: Session, user: User, exclude_allergens: list[str] | None = None) -> CartView:
+    allergens = sorted({*user.allergens, *(exclude_allergens or [])})
     rows = cart_rows(session, user)
     if not rows:
         return CartView(
@@ -70,7 +71,7 @@ def view_cart(session: Session, user: User) -> CartView:
     problems = [
         f"{dish.name}: {reason}"
         for _, dish in rows
-        if (reason := blocked_reason(dish, Diet(user.diet), user.allergens))
+        if (reason := blocked_reason(dish, Diet(user.diet), allergens))
     ]
     if problem := order_problem(restaurant, user):
         problems.append(problem.message)
@@ -79,7 +80,7 @@ def view_cart(session: Session, user: User) -> CartView:
     if user.default_budget and total > user.default_budget:
         over = total - user.default_budget
         warnings.append(f"₹{over} over the user's usual budget of ₹{user.default_budget}")
-    if warning := allergen_warning(user.allergens):
+    if warning := allergen_warning(allergens):
         warnings.append(warning)
 
     return CartView(
