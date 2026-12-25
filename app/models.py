@@ -5,7 +5,7 @@ from enum import StrEnum
 from uuid import UUID, uuid4
 
 from sqlalchemy import CheckConstraint, Column, DateTime, String
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlmodel import Field, SQLModel
 
 
@@ -78,3 +78,53 @@ class Dish(SQLModel, table=True):
     price: int  # whole rupees
     prep_minutes: int
     rating: float
+
+
+class CartItem(SQLModel, table=True):
+    __tablename__ = "cart_item"
+    __table_args__ = (CheckConstraint("quantity > 0", name="cart_quantity_positive"),)
+
+    user_id: UUID = Field(foreign_key="users.id", primary_key=True)
+    dish_id: str = Field(foreign_key="dish.id", primary_key=True)
+    quantity: int
+
+
+class OrderPreview(SQLModel, table=True):
+    """What the user was shown before ordering. Its id is the confirmation id."""
+
+    __tablename__ = "order_preview"
+
+    id: str = Field(primary_key=True)
+    user_id: UUID = Field(foreign_key="users.id", index=True)
+    # The exact restaurant, dishes, prices and address the user saw.
+    snapshot: dict = Field(sa_column=Column(JSONB, nullable=False))
+    expires_at: datetime = Field(sa_column=Column(DateTime(timezone=True), nullable=False))
+
+
+class Order(SQLModel, table=True):
+    __tablename__ = "orders"  # "order" is a reserved word in Postgres
+
+    id: str = Field(primary_key=True)
+    user_id: UUID = Field(foreign_key="users.id", index=True)
+    restaurant_id: str = Field(foreign_key="restaurant.id")
+    # Unique, so the database itself refuses to use one confirmation twice.
+    confirmation_id: str = Field(foreign_key="order_preview.id", unique=True)
+    address: str
+    total: int
+    eta_minutes: int
+    placed_at: datetime = Field(sa_column=Column(DateTime(timezone=True), nullable=False))
+    cancelled_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    )
+
+
+class OrderItem(SQLModel, table=True):
+    """Copies the name and price, so old orders stay correct if the menu changes."""
+
+    __tablename__ = "order_item"
+
+    order_id: str = Field(foreign_key="orders.id", primary_key=True)
+    dish_id: str = Field(foreign_key="dish.id", primary_key=True)
+    name: str
+    price: int
+    quantity: int
