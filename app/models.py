@@ -138,5 +138,7 @@ class Chat(SQLModel, table=True):
     messages: list[dict] = Field(sa_column=Column(JSONB, nullable=False))
     # Allergens mentioned in this chat, on top of the profile's.
     avoid: list[str] = Field(sa_column=Column(ARRAY(String), nullable=False))
+    # The most the user wants to pay for the current order, in rupees.
+    max_total: int | None = None
     # The preview waiting for the user's yes.
     pending: dict | None = Field(default=None, sa_column=Column(JSONB(none_as_null=True)))
