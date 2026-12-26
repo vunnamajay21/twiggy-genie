@@ -95,6 +95,16 @@ claude mcp add --transport http twiggy http://localhost:8000/mcp --header "Autho
 | `track_order` | Shows an order's status and history |
 | `cancel_order` | Cancels before the restaurant starts cooking |
 
+## Deploy
+
+[render.yaml](render.yaml) describes the live setup: one free Render web service in Singapore, with the database on Neon.
+
+1. Load the data into Neon, as shown in [Use the online database](#use-the-online-database).
+2. In Render, choose **New > Blueprint** and select this repository.
+3. Enter `DATABASE_URL` (the Neon link) and `GEMINI_API_KEY`. Render generates `JWT_SECRET` itself.
+
+A free Render service sleeps after 15 minutes without visitors, and the next request takes about a minute.
+
 ## Test
 
 ```bash
