@@ -14,7 +14,7 @@ import httpx2
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
-from app.genie.gate import PendingOrder, allergens_to_avoid, place_order_problem
+from app.genie.gate import PendingOrder, allergens_to_avoid, place_order_problem, spending_limit
 from app.genie.llm import ModelUnavailable, Reply, Waiting, stream_reply
 from app.genie.prompt import system_prompt
 from app.genie.trace import describe_call, describe_problem, describe_result
@@ -38,6 +38,7 @@ Emit = Callable[[str, dict], None]
 class Conversation:
     messages: list[dict]
     avoid: list[str]
+    max_total: int | None = None
     pending: PendingOrder | None = None
 
 
@@ -109,6 +110,7 @@ class Turn:
         tool_calls = 0
         usage: dict[str, list[int]] = {}
         chat.avoid = sorted({*chat.avoid, *allergens_to_avoid(message)})
+        chat.max_total = spending_limit(message, chat.max_total)
         if chat.pending:
             chat.pending.hear(message)
         chat.messages.append({"role": "user", "content": message})
@@ -118,7 +120,9 @@ class Turn:
         edited = bool(chat.pending and cart["items"] != chat.pending.preview["cart"]["items"])
         if edited:
             chat.pending = None  # they used the cart buttons, so the preview is out of date
-        prompt = system_prompt(user, cart, chat.avoid, chat.pending, favourites, edited)
+        prompt = system_prompt(
+            user, message, cart, chat.avoid, chat.max_total, chat.pending, favourites, edited
+        )
 
         for _ in range(MAX_STEPS):
             reply = await self.ask_model(prompt, offered)
@@ -198,6 +202,11 @@ class Turn:
             if isinstance(said, list):
                 self.chat.avoid = sorted({*self.chat.avoid, *map(str, said)})
             args["exclude_allergens"] = self.chat.avoid
+        if name == "search_restaurants" and (limit := self.chat.max_total):
+            asked = args.get("max_price")
+            args["max_price"] = min(asked, limit) if isinstance(asked, int) else limit
+        if name == "preview_order":
+            args["max_total"] = self.chat.max_total
         if name == "place_order":
             pending = self.chat.pending
             return {
@@ -225,6 +234,7 @@ class Turn:
             self.emit("preview", data)
         elif name == "place_order":
             self.chat.pending = None
+            self.chat.max_total = None  # the limit was for this order
             self.emit("cart", {"restaurant": None, "items": [], "total": 0, "eta_minutes": None})
             self.emit("order", data)
         elif name in {"track_order", "cancel_order"}:

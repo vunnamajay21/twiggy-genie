@@ -2,7 +2,14 @@
 
 import pytest
 
-from app.genie.gate import PendingOrder, allergens_to_avoid, is_clear_yes, place_order_problem
+from app.genie.gate import (
+    PendingOrder,
+    allergens_to_avoid,
+    is_clear_yes,
+    place_order_problem,
+    spending_limit,
+)
+from app.genie.prompt import language_of
 
 
 @pytest.mark.parametrize(
@@ -73,3 +80,45 @@ def test_a_total_above_2000_needs_two_yeses():
 )
 def test_allergens_mentioned_in_chat(message, expected):
     assert allergens_to_avoid(message) == expected
+
+
+@pytest.mark.parametrize(
+    ("message", "language"),
+    [
+        ("something nice", "English"),
+        ("make it two", "English"),
+        ("order 10 paneer biryanis for the office", "English"),
+        ("masala dosa and chole bhature do", "English"),
+        ("kuch teekha khana hai, 250 ke andar", "Hinglish"),
+        ("mujhe biryani chahiye", "Hinglish"),
+        ("मुझे कुछ तीखा खाना है", "Hindi"),
+    ],
+)
+def test_language_is_worked_out_from_the_message(message, language):
+    assert language_of(message).startswith(language)
+
+
+@pytest.mark.parametrize(
+    ("message", "limit"),
+    [
+        ("a dessert under 150", 150),
+        ("something spicy under ₹1,200 please", 1200),
+        ("order something spicy under 300 that arrives in 30 minutes", 300),
+        ("kuch teekha khana hai, 250 ke andar", 250),
+        ("my budget is 400", 400),
+        ("300 is fine", 300),
+        ("something within 30 minutes", None),
+        ("30 minute ke andar", None),
+        ("max 2 plates", None),
+        ("under 200 each", None),
+        ("yes", None),
+    ],
+)
+def test_spending_limit_is_read_from_the_message(message, limit):
+    assert spending_limit(message, None) == limit
+
+
+def test_spending_limit_stays_until_changed():
+    assert spending_limit("you choose the best one", 150) == 150
+    assert spending_limit("ok, up to 300", 150) == 300
+    assert spending_limit("forget the budget", 150) is None

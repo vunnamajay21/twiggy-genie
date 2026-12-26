@@ -54,7 +54,9 @@ def load_chat(session: Session, user_id: UUID) -> Conversation:
     if saved is None:
         return Conversation(messages=[], avoid=[])
     pending = PendingOrder.model_validate(saved.pending) if saved.pending else None
-    return Conversation(messages=saved.messages, avoid=saved.avoid, pending=pending)
+    return Conversation(
+        messages=saved.messages, avoid=saved.avoid, max_total=saved.max_total, pending=pending
+    )
 
 
 def save_chat(user_id: UUID, chat: Conversation) -> None:
@@ -64,6 +66,7 @@ def save_chat(user_id: UUID, chat: Conversation) -> None:
                 user_id=user_id,
                 messages=chat.messages,
                 avoid=chat.avoid,
+                max_total=chat.max_total,
                 pending=chat.pending.model_dump() if chat.pending else None,
             )
         )

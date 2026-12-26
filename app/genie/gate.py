@@ -92,3 +92,34 @@ def allergens_to_avoid(message: str) -> list[str]:
         for word in re.findall(rf"(?:{_ALLERGEN})\b", in_list or before_free)
     ]
     return normalise_allergens(found)
+
+
+_RUPEES = r"(?:₹|rs\.? ?|inr ?|rupees ?)?"
+_AMOUNT = r"(\d[\d,]*)(?!\d)"
+_NOT_MONEY = r"(?! ?(?:-|min|hour|hr|km|kilo|cal|star|people|person|portion|plate))"
+_LIMITS = re.compile(
+    rf"\b(?:under|below|less than|within|up ?to|at most|max(?:imum)?|not more than|"
+    rf"(?:budget|limit)(?: is| of| to)?) {_RUPEES}{_AMOUNT}{_NOT_MONEY}"
+    rf"|{_RUPEES}{_AMOUNT} ?(?:rs|rupees|rupaye|rupay)? (?:ke andar|se kam|ke neeche|tak)\b"
+    rf"|{_RUPEES}{_AMOUNT} ?(?:rs|rupees)? (?:is |will be )?(?:fine|ok|okay|works|chalega)\b"
+)
+_NO_LIMIT = re.compile(
+    r"\b(?:no (?:budget|limit|price limit)|any price|(?:price|budget) (?:doesn't|does not|doesnt) "
+    r"matter|(?:forget|ignore) (?:the |my )?(?:budget|limit))\b"
+)
+_PER_ITEM = re.compile(r"\b(?:each|per (?:person|head|plate|dish|item))\b")
+
+
+def spending_limit(message: str, current: int | None) -> int | None:
+    """The most the user wants to pay for the whole order, after hearing this message.
+
+    A limit stays until they give another one, drop it, or the order is placed.
+    """
+    text = " ".join(message.lower().split())
+    if _NO_LIMIT.search(text):
+        return None
+    found = _LIMITS.search(text)
+    if not found or _PER_ITEM.search(text):
+        return current
+    amount = int(next(number for number in found.groups() if number).replace(",", ""))
+    return amount if amount >= 20 else current  # "max 2" is not a price

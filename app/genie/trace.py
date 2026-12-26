@@ -3,7 +3,9 @@
 import re
 
 # Advice in error messages that is meant for the model.
-FOR_THE_MODEL = re.compile(r"\s*(?:Call preview_order|State the total|Ask the user|Ask them)\b.*")
+FOR_THE_MODEL = re.compile(
+    r"\s*(?:Call preview_order|State the total|Offer something|Ask the user|Ask them)\b.*"
+)
 
 
 def describe_call(name: str, args: dict) -> str:

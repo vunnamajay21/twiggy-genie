@@ -132,10 +132,19 @@ def orderable_cart(
 
 
 def preview_order(
-    session: Session, user: User, exclude_allergens: list[str] | None = None
+    session: Session,
+    user: User,
+    exclude_allergens: list[str] | None = None,
+    max_total: int | None = None,
 ) -> PreviewView:
     lock_user(session, user)
     cart = orderable_cart(session, user, exclude_allergens)
+    if max_total is not None and cart.total > max_total:
+        raise TwiggyError(
+            "over_limit",
+            f"₹{cart.total} is over the limit of ₹{max_total} for this order. "
+            "Offer something cheaper, or ask the user for a new limit.",
+        )
     preview = OrderPreview(
         id=f"cnf_{secrets.token_urlsafe(16)}",
         user_id=user.id,

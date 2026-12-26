@@ -242,3 +242,18 @@ def test_genie_is_told_when_the_user_edits_the_cart(client, log_in_as, script, s
     assert not of(say(user, "yes"), "tool_result")[0]["ok"]
     assert "changed the cart themselves" in seen[-1]["messages"][0]["content"]
     assert orders(client, user) == []
+
+
+def test_a_limit_is_kept_even_if_the_model_forgets(client, log_in_as, script, say):
+    user = log_in_as()
+    script("What would you like?")
+    say(user, "something under 150")
+    seen = script([("search_restaurants", {"max_price": 900}), *ADD_AND_PREVIEW], "Too much?")
+    events = say(user, "you choose")
+    assert "under ₹150" in of(events, "tool")[0]["label"]
+    assert "over the limit of ₹150" in of(events, "tool_result")[-1]["summary"]
+    assert not of(events, "preview")
+    assert "₹150 in total" in seen[0]["messages"][0]["content"]
+
+    script([("preview_order", {})], "ok?")
+    assert of(say(user, "ok, up to 400"), "preview")

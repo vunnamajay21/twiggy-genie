@@ -188,6 +188,9 @@ def view_cart() -> CartView:
 @mcp.tool(annotations=CHANGES_CART)
 def preview_order(
     exclude_allergens: ExtraAllergens = [],  # noqa: B006  (never changed)
+    max_total: Annotated[
+        int | None, Field(gt=0, description="The most the user wants to pay for this whole order")
+    ] = None,
 ) -> PreviewView:
     """Get the final summary and a confirmation id. This does not place the order.
 
@@ -195,7 +198,7 @@ def preview_order(
     Any later change to the cart needs a new preview.
     """
     with signed_in() as (session, user):
-        return orders.preview_order(session, user, exclude_allergens)
+        return orders.preview_order(session, user, exclude_allergens, max_total)
 
 
 @mcp.tool(annotations=CHANGES_ORDER)
