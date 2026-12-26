@@ -182,3 +182,13 @@ def test_profile_budget_is_the_default_price_limit(search):
     assert all(dish["price"] <= 200 for dish in dishes_in(results))
     raised = search({"budget": 200}, max_price=500, sort_by="price", limit=20)
     assert any(dish["price"] > 200 for dish in dishes_in(raised))
+
+
+def test_an_empty_search_says_why(search):
+    profile = {"diet": "veg", "allergens": ["tree_nut"], "city": "Hyderabad"}
+    too_cheap = search(profile, max_price=150)
+    assert too_cheap["restaurants"] == []
+    assert "₹150 or less" in too_cheap["note"] and "at ₹184 from" in too_cheap["note"]
+    assert "none are allowed" in search({"allergens": ["shellfish"]}, query="prawn curry")["note"]
+    assert "No dish matches" in search(query="pizza")["note"]
+    assert search(profile)["note"] is None
