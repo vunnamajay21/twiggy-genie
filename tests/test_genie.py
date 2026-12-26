@@ -218,6 +218,7 @@ def test_chat_needs_a_token(client):
 
 def test_web_page_loads(client):
     assert "Genie" in client.get("/").text
+    assert client.head("/").status_code == 200
     assert client.get("/static/app.js").status_code == 200
 
 
