@@ -16,6 +16,18 @@ uv run fastapi dev app/main.py
 
 Open http://localhost:8000 to chat with Genie, or http://localhost:8000/docs to try the API.
 
+### Use the online database
+
+Local runs use the Docker database. To load the data into Neon and run the app against it, set `NEON_DATABASE_URL` in `.env` (the direct link, without `-pooler`), then:
+
+```bash
+export DATABASE_URL="$(grep '^NEON_DATABASE_URL=' .env | cut -d= -f2-)"
+uv run python -m app.seed
+uv run fastapi dev app/main.py
+```
+
+Open a new terminal to go back to the local database.
+
 ## Genie
 
 Choose **Quick demo** to start with a fresh test user. Things to try:

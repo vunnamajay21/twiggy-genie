@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     simulator_step_seconds: int = Field(default=30, gt=0)
     # Genie tries these in order and moves on when one is busy. Those without a key are skipped.
     genie_models: str = (
-        "gemini/gemini-3.1-flash-lite,gemini/gemini-3.5-flash-lite,groq/openai/gpt-oss-120b"
+        "gemini/gemini-3.5-flash-lite,gemini/gemini-3.1-flash-lite,groq/openai/gpt-oss-120b"
     )
     gemini_api_key: SecretStr | None = None
     groq_api_key: SecretStr | None = None
