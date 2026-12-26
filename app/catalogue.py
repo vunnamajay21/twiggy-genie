@@ -123,6 +123,7 @@ class SearchResults(BaseModel):
         description="Dishes that matched but were left out for this user, counted by reason"
     )
     max_price_used: int | None = Field(description="The price limit that was applied, if any")
+    note: str | None = Field(default=None, description="Why nothing was found")
     warning: str | None = None
 
 
@@ -162,12 +163,27 @@ def view_restaurant(restaurant: Restaurant) -> RestaurantView:
 
 
 def matches(dish: DishView, filters: SearchFilters) -> bool:
+    """Every filter on the dish itself except price, which search checks separately."""
     return (
-        (filters.max_price is None or dish.price <= filters.max_price)
-        and (filters.min_spice is None or dish.spice_level >= filters.min_spice)
+        (filters.min_spice is None or dish.spice_level >= filters.min_spice)
         and (filters.max_spice is None or dish.spice_level <= filters.max_spice)
         and (filters.max_eta_minutes is None or dish.eta_minutes <= filters.max_eta_minutes)
     )
+
+
+def why_nothing(
+    cheapest: tuple[DishView, Restaurant] | None, hidden: Counter[str], max_price: int | None
+) -> str:
+    if cheapest:
+        dish, restaurant = cheapest
+        return (
+            f"Nothing matches at ₹{max_price} or less. The cheapest match is {dish.name} at "
+            f"₹{dish.price} from {restaurant.name}. "
+            "Tell the user, and ask if they want to pay more."
+        )
+    if hidden:
+        return "Dishes matched, but none are allowed for this user. See hidden_for_safety."
+    return "No dish matches these filters. Other restaurants may be open: try fewer filters."
 
 
 def search(session: Session, user: User, filters: SearchFilters) -> SearchResults:
@@ -188,6 +204,7 @@ def search(session: Session, user: User, filters: SearchFilters) -> SearchResult
     travel: dict[str, int] = {}
     found: dict[str, list[DishView]] = defaultdict(list)
     hidden: Counter[str] = Counter()
+    cheapest: tuple[DishView, Restaurant] | None = None  # allowed, but over the price limit
 
     for dish, restaurant in session.exec(query):
         if restaurant.id not in restaurants:
@@ -201,7 +218,10 @@ def search(session: Session, user: User, filters: SearchFilters) -> SearchResult
         reason = blocked_reason(dish, user.diet, allergens)
         if reason is None and filters.diet:
             reason = blocked_reason(dish, filters.diet, [])
-        if reason:
+        if filters.max_price is not None and view.price > filters.max_price:
+            if reason is None and (cheapest is None or view.price < cheapest[0].price):
+                cheapest = (view, restaurant)
+        elif reason:
             hidden[reason] += 1
         else:
             found[restaurant.id].append(view)
@@ -224,6 +244,7 @@ def search(session: Session, user: User, filters: SearchFilters) -> SearchResult
         restaurants=results[: filters.limit],
         hidden_for_safety=dict(hidden),
         max_price_used=filters.max_price,
+        note=None if results else why_nothing(cheapest, hidden, filters.max_price),
         warning=allergen_warning(allergens),
     )
 

@@ -48,7 +48,8 @@ def health(session: DbSession) -> dict[str, str | int]:
     }
 
 
-@app.get("/", include_in_schema=False)
+# Uptime monitors send HEAD, which FastAPI does not add by itself.
+@app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
 def web_app() -> FileResponse:
     return FileResponse(STATIC / "index.html")
 
