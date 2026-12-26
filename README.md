@@ -2,6 +2,12 @@
 
 Food ordering for AI assistants: a commerce API, an MCP server and Genie, a web agent that uses the same MCP tools.
 
+- **Chat with Genie:** https://twiggy-genie-ct8h.onrender.com
+- **MCP server:** `https://twiggy-genie-ct8h.onrender.com/mcp` (Streamable HTTP, bearer token)
+- **How it works:** [ARCHITECTURE.md](ARCHITECTURE.md)
+
+To get a token for the live server, use the command in [Get a test token](#get-a-test-token) with `https://twiggy-genie-ct8h.onrender.com` in place of `http://localhost:8000`.
+
 ## Run locally
 
 You need [uv](https://docs.astral.sh/uv/) and Docker.
@@ -94,6 +100,47 @@ claude mcp add --transport http twiggy http://localhost:8000/mcp --header "Autho
 | `place_order` | Orders, only with a valid confirmation id |
 | `track_order` | Shows an order's status and history |
 | `cancel_order` | Cancels before the restaurant starts cooking |
+
+## Evals
+
+[evals/run.py](evals/run.py) sends all 40 sample intents to Genie over HTTP, like the web page does. A scripted customer answers follow-up questions and says yes, and each order is checked against the raw data files, not with the app's own safety code.
+
+Results from the live server on 26 December 2026:
+
+| Measure | Result |
+|---|---|
+| Task success | **39 of 40** (98%) |
+| Constraint violations | **0** |
+| Tool calls per task | 4.4 |
+| Time per reply | 5.6 s median, 18.0 s at the 95th percentile |
+| Model cost per task | $0.0071 at paid prices |
+
+| Intent | Passed | What went wrong |
+|---|---|---|
+| order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian | 1 of 1 | - |
+| get me a light jain lunch | 1 of 1 | - |
+| I want prawn curry | 1 of 1 | - |
+| something nice | 1 of 1 | - |
+| order 10 paneer biryanis for the office | 1 of 1 | - |
+| order from Spice House 7, whatever they recommend | 1 of 1 | - |
+| a vegetarian dinner without dairy under 350 | 5 of 5 | - |
+| chicken biryani for two | 5 of 5 | - |
+| jain food, gluten free | 5 of 5 | - |
+| chinese food, I am allergic to soy | 5 of 5 | - |
+| make it two | 5 of 5 | - |
+| egg fried rice please | 5 of 5 | - |
+| a dessert under 150 | 3 of 4 | #34: never reached a preview |
+
+- **#34 can't be met.** No open restaurant in Hyderabad sells a vegetarian, nut-free dish for ₹150 or less; the cheapest is ₹184. It still counts as a failure.
+- **What the evals changed.** In the first run (also 39 of 40), #34 ended with a ₹272 order: the model had forgotten the ₹150 limit two messages later. Code now remembers the limit, and the preview refuses a higher total. In the run above Genie kept to the limit but wrongly said restaurants were closed, so an empty search now explains itself. That last change came after this run.
+- **Times** leave out 755 seconds spent waiting for the free Gemini plan's limit of 15 requests a minute. 3 conversations were restarted because no model answered in time.
+- **Cost** is what the tokens would cost on the paid plan. The run itself was free.
+
+Every conversation is in [evals/results/latest.json](evals/results/latest.json). To run it again, with the app running (about 10 minutes and 200 model requests):
+
+```bash
+uv run python -m evals.run
+```
 
 ## Deploy
 
