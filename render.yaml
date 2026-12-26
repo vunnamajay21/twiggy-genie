@@ -1,0 +1,21 @@
+# Render reads this file to create the service. Every push to main is deployed.
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: python
+    plan: free
+    region: singapore # the same city as the Neon database
+    branch: main
+    buildCommand: uv sync --frozen --no-dev
+    # Render sits in front of the app, so the visitor's real address and https come in its headers.
+    startCommand: uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips '*'
+    # Not /health: that reads the database, and constant checks would never let Neon rest.
+    healthCheckPath: /
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      # Render asks for these two when the service is created.
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
