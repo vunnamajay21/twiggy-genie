@@ -189,6 +189,7 @@ def test_an_empty_search_says_why(search):
     too_cheap = search(profile, max_price=150)
     assert too_cheap["restaurants"] == []
     assert "₹150 or less" in too_cheap["note"] and "at ₹184 from" in too_cheap["note"]
-    assert "none are allowed" in search({"allergens": ["shellfish"]}, query="prawn curry")["note"]
+    allergic = {"allergens": ["shellfish"], "city": "Chennai"}
+    assert "none are allowed" in search(allergic, query="prawn curry")["note"]
     assert "No dish matches" in search(query="pizza")["note"]
     assert search(profile)["note"] is None
