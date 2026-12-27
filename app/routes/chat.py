@@ -7,7 +7,7 @@ from typing import Annotated
 from uuid import UUID
 
 from anyio import to_thread
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, StringConstraints
@@ -17,7 +17,9 @@ from app.db import DbSession, engine
 from app.errors import TwiggyError
 from app.genie.agent import Conversation, run_turn
 from app.genie.gate import PendingOrder
+from app.genie.llm import ModelUnavailable, transcribe
 from app.genie.memory import past_favourites
+from app.genie.voice import LARGEST_BYTES, has_speech
 from app.models import Chat, User
 from app.orders import LIFECYCLE, OrderStatus, track_order
 from app.security import CurrentUser
@@ -151,6 +153,37 @@ def forget_chat(user: CurrentUser, session: DbSession) -> None:
     if saved := session.get(Chat, user.id):
         session.delete(saved)
         session.commit()
+
+
+class Heard(BaseModel):
+    text: str
+
+
+@router.post("/voice")
+async def write_down(request: Request, user: CurrentUser) -> Heard:
+    """Turn a spoken message (a WAV file, up to 30 seconds) into text. Nothing is sent to Genie."""
+    recording = bytearray()
+    async for piece in request.stream():
+        recording += piece
+        if len(recording) > LARGEST_BYTES:
+            raise HTTPException(
+                status.HTTP_413_CONTENT_TOO_LARGE, "Please keep it under 30 seconds."
+            )
+    try:
+        if not has_speech(bytes(recording)):
+            return Heard(text="")
+    except ValueError:
+        raise HTTPException(
+            status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Send a 16-bit WAV recording."
+        ) from None
+    try:
+        return Heard(text=await transcribe(bytes(recording)))
+    except ModelUnavailable as error:
+        log.warning("Could not transcribe: %s", error)
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "The free AI model is busy. Please try again in a minute, or type your order.",
+        ) from None
 
 
 @router.get("/orders/{order_id}/events", response_class=EventSourceResponse)

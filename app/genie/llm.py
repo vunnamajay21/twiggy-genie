@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+from base64 import b64encode
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -18,6 +19,9 @@ BASE_URLS = {
 TIMEOUT_SECONDS = 10
 # Free plans allow a few requests a minute. Waiting this long beats giving up.
 LONGEST_WAIT_SECONDS = 60
+WRITE_DOWN = """Write down exactly what is said in this recording of someone ordering food.
+Use Latin letters for English and Devanagari for Hindi. Reply with those words only.
+If nobody speaks, reply with NOTHING."""
 
 
 class ModelUnavailable(Exception):
@@ -167,3 +171,23 @@ async def read_stream(
         if delta.content:
             reply.text += delta.content
             yield delta.content
+
+
+async def transcribe(recording: bytes) -> str:
+    """The words spoken in a WAV recording, or "" if there are none. Only Gemini accepts audio."""
+    audio = {"data": b64encode(recording).decode(), "format": "wav"}
+    content = [{"type": "text", "text": WRITE_DOWN}, {"type": "input_audio", "input_audio": audio}]
+    errors: list[str] = []
+    for provider, client, name in models():
+        if provider != "gemini":
+            continue
+        try:
+            answer = await client.chat.completions.create(
+                model=name, messages=[{"role": "user", "content": content}]
+            )
+        except (APIConnectionError, APIStatusError) as error:
+            errors.append(f"{name}: {type(error).__name__} {getattr(error, 'status_code', '')}")
+            continue
+        words = (answer.choices[0].message.content or "").strip()
+        return "" if words.strip(".") == "NOTHING" else words
+    raise ModelUnavailable("; ".join(errors) or "No Gemini API key")
