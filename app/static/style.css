@@ -88,7 +88,6 @@ header { grid-column: 1 / -1; display: flex; align-items: center; gap: .5rem; pa
 .chips button { background: var(--paper); border: 1px solid var(--line); border-radius: 99px; font-size: .9rem; }
 .composer { display: flex; gap: .5rem; padding: .7rem max(1.2rem, calc(50% - 22rem)) 1rem; }
 .composer input { flex: 1; min-width: 0; }
-.composer select { width: auto; }
 .mic { padding: .55rem .7rem; line-height: 0; }
 .mic[aria-pressed=true] { background: var(--chilli); color: #fff; }
 
@@ -106,5 +105,4 @@ header { grid-column: 1 / -1; display: flex; align-items: center; gap: .5rem; pa
   .cart.empty { display: none; }
   .log, .composer, .chips { padding-left: .8rem; padding-right: .8rem; }
   header { padding: .5rem .8rem; }
-  #voice-language { display: none; }
 }

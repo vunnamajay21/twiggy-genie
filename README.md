@@ -41,7 +41,7 @@ Choose **Quick demo** to start with a fresh test user. Things to try:
 - "something spicy under 300", then "make it two", then "swap it for something less spicy"
 - "kuch teekha khana hai, 250 ke andar"
 - "something nice" (Genie asks one question)
-- the microphone button, in English or Hindi (Chrome or Edge, which send the audio to their own speech service)
+- the microphone button, in English or Hindi: speak, tap it again, check the words, then send. Gemini turns the recording into text, so it works in any modern browser
 
 Genie shows each tool call as it happens, keeps the cart panel live, and follows the order until it is delivered. It can use Gemini, Groq or both: `GENIE_MODELS` lists the models to try in order, and the next one takes over when one is busy.
 

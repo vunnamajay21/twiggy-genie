@@ -10,6 +10,7 @@ let token = localStorage.getItem("twiggy-token");
 let session = new AbortController(); // stops live updates on log out
 let busy = false;
 let speakReplies = false;
+let spoken = false; // the message box holds something the user said
 
 function el(tag, className, ...children) {
   const node = document.createElement(tag);
@@ -30,8 +31,11 @@ function button(text, className, onclick) {
 async function api(path, { method = "GET", body, signal } = {}) {
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
-  if (body) headers["Content-Type"] = "application/json";
-  const response = await fetch(path, { method, headers, signal, body: body && JSON.stringify(body) });
+  if (body && !(body instanceof Blob)) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(body);
+  }
+  const response = await fetch(path, { method, headers, signal, body });
   if (response.ok) return response;
   if (response.status === 401 && token) logOut();
   const { detail } = await response.json().catch(() => ({}));
@@ -97,7 +101,7 @@ async function send(text) {
   $("chips").replaceChildren();
   say("me", text);
   const typing = show(el("p", "typing", "Genie is thinking"));
-  let bubble, steps, written = "", spoken = "";
+  let bubble, steps, written = "", reply = "";
   const calls = {};
 
   const handle = {
@@ -108,7 +112,7 @@ async function send(text) {
         steps = null;
       }
       written += text;
-      spoken += text;
+      reply += text;
       bubble.replaceChildren(...format(written));
     },
     tool({ id, label }) {
@@ -140,7 +144,7 @@ async function send(text) {
       handle[name]?.(data);
       scrollDown();
     }
-    if (speakReplies) speak(spoken);
+    if (speakReplies) speak(reply);
   } catch (error) {
     if (error.name !== "AbortError") handle.error({ message: error.message });
   } finally {
@@ -287,38 +291,90 @@ async function follow(id, signal) {
   }
 }
 
-// ---------- Voice (Chrome and Edge) ----------
+// ---------- Voice ----------
 
-const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (Recognition) {
-  $("mic").hidden = $("voice-language").hidden = false;
-  let listening = null;
-  $("mic").onclick = () => {
-    if (listening) return listening.stop();
-    if (busy) return;
-    speechSynthesis.cancel();
-    listening = new Recognition();
-    listening.lang = $("voice-language").value;
-    listening.interimResults = true;
-    let heard = "";
-    listening.onresult = ({ results }) => {
-      heard = [...results].map((result) => result[0].transcript).join("");
-      $("message").value = heard;
-    };
-    listening.onerror = ({ error }) => {
-      if (error === "not-allowed") show(el("p", "error", "Allow the microphone to speak your order."));
-    };
-    listening.onend = () => {
-      listening = null;
-      $("mic").ariaPressed = "false";
-      if (heard) {
-        speakReplies = true;
-        send(heard);
-      }
-    };
-    $("mic").ariaPressed = "true";
-    listening.start();
-  };
+// The page records, and the server turns the recording into text. The browser's own speech service
+// would need no server, but only Chrome and Edge have one.
+const LONGEST_RECORDING = 29_000; // the server accepts 30 seconds
+const MIC_PROBLEMS = {
+  NotAllowedError: "Your browser is blocking the microphone. Allow it from the icon beside the address, then try again.",
+  NotFoundError: "No microphone found. Please connect one, or type your order.",
+  NotReadableError: "Another app is using the microphone. Close it and try again.",
+};
+let recorder = null;
+
+async function record() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  recorder = new MediaRecorder(stream);
+  const pieces = [];
+  const stopped = new Promise((resolve) => (recorder.onstop = resolve));
+  recorder.ondataavailable = ({ data }) => pieces.push(data);
+  const stop = () => recorder.state === "recording" && recorder.stop();
+  const timer = setTimeout(stop, LONGEST_RECORDING);
+  session.signal.addEventListener("abort", stop); // logging out
+  recorder.start();
+  $("mic").ariaPressed = "true";
+  const hint = show(el("p", "typing", "Listening. Tap the microphone again when you're done"));
+  await stopped;
+  clearTimeout(timer);
+  hint.remove();
+  $("mic").ariaPressed = "false";
+  for (const track of stream.getTracks()) track.stop();
+  return new Blob(pieces);
+}
+
+// Browsers record in different formats, so everything becomes 16-bit WAV at 16,000 samples a second.
+async function toWav(blob) {
+  const RATE = 16_000;
+  const sound = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await blob.arrayBuffer());
+  const samples = sound.getChannelData(0);
+  const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
+  const write = (at, text) => [...text].forEach((letter, i) => view.setUint8(at + i, letter.charCodeAt(0)));
+  write(0, "RIFF");
+  view.setUint32(4, 36 + samples.length * 2, true);
+  write(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // plain samples
+  view.setUint16(22, 1, true); // one channel
+  view.setUint32(24, RATE, true);
+  view.setUint32(28, RATE * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  write(36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  samples.forEach((value, i) => view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, value)) * 32767, true));
+  return new Blob([view], { type: "audio/wav" });
+}
+
+async function listen() {
+  if (recorder) return recorder.state === "recording" && recorder.stop();
+  if (busy) return;
+  speechSynthesis.cancel();
+  const { signal } = session;
+  let note;
+  setBusy(true);
+  try {
+    const recording = await record();
+    if (signal.aborted) return;
+    note = show(el("p", "typing", "Writing down what you said"));
+    const { text } = await (await api("/api/voice", { method: "POST", body: await toWav(recording), signal })).json();
+    if (text) {
+      // Not sent automatically: a misheard "yes" could place an order.
+      $("message").value = text;
+      spoken = true;
+    } else show(el("p", "error", "I couldn't hear anything. Check that the right microphone is on, then try again."));
+  } catch (error) {
+    if (error.name !== "AbortError") show(el("p", "error", MIC_PROBLEMS[error.name] ?? error.message));
+  } finally {
+    note?.remove();
+    recorder = null;
+    setBusy(false);
+  }
+}
+
+if (navigator.mediaDevices && window.MediaRecorder) {
+  $("mic").hidden = false;
+  $("mic").onclick = listen;
 }
 
 function speak(text) {
@@ -401,7 +457,8 @@ $("signup").onsubmit = (event) => logIn(event, "/api/auth/signup", "default_budg
 $("log-out").onclick = logOut;
 $("composer").onsubmit = (event) => {
   event.preventDefault();
-  speakReplies = false;
+  speakReplies = spoken;
+  spoken = false;
   send($("message").value);
 };
 $("new-chat").onclick = async () => {

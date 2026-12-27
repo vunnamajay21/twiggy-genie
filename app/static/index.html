@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Genie by Twiggy</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23114b36'/><path d='M8 14h16a8 8 0 0 1-16 0Z' fill='%23ffb627'/></svg>">
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=2">
 </head>
 <body>
   <main id="welcome" class="welcome" hidden>
@@ -79,9 +79,6 @@
         <button type="button" id="mic" class="mic" aria-label="Speak your order" aria-pressed="false" hidden>
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V22h2v-3.1A7 7 0 0 0 19 12h-2Z"/></svg>
         </button>
-        <select id="voice-language" aria-label="Voice language" hidden>
-          <option value="en-IN">English</option><option value="hi-IN">हिन्दी</option>
-        </select>
         <input id="message" aria-label="Message Genie" placeholder="Something spicy under ₹300…" autocomplete="off" maxlength="1000">
         <button id="send" class="primary">Send</button>
       </form>
@@ -91,6 +88,6 @@
       <div id="cart"></div>
     </aside>
   </div>
-  <script type="module" src="/static/app.js"></script>
+  <script type="module" src="/static/app.js?v=2"></script>
 </body>
 </html>
