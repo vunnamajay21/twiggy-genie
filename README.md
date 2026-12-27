@@ -195,9 +195,11 @@ uv run ruff check .
 
 **In the product:** Gemini 3.5 Flash-Lite chooses Genie's tool calls and writes its replies, with 3.1 Flash-Lite as the backup. The same models turn voice recordings into text.
 
-**In building it:** Claude Code (Claude Opus) planned the work with me and wrote most of the code, tests and documentation, ran the evals and handled Git. I chose the direction (Python, Gemini, test locally before deploying), set up GitHub, Neon, Render and Gemini, tried the live app and reported problems.
+**In development:** Claude Code was used as an AI coding assistant for planning, code, tests, documentation, evals and Git. I made the product and technology decisions, set up the services (GitHub, Neon, Render, Gemini) and tested the live app.
 
-Mistakes that testing caught, and what changed:
+**Workflow:** feature branches with small commits, merged into `main`, which deploys automatically. The automated tests cover the safety rules, and the evals measure the agent.
+
+Problems found by testing, and what changed:
 
 | What went wrong | How it was found | Fix |
 |---|---|---|
