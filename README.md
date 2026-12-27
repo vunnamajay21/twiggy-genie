@@ -195,7 +195,7 @@ uv run ruff check .
 
 **In the product:** Gemini 3.5 Flash-Lite chooses Genie's tool calls and writes its replies, with 3.1 Flash-Lite as the backup. The same models turn voice recordings into text.
 
-**In development:** Claude Code was used as an AI coding assistant for planning, code, tests, documentation, evals and Git. I made the product and technology decisions, set up the services (GitHub, Neon, Render, Gemini) and tested the live app.
+**In development:** I made the product and technology decisions, set up the services (GitHub, Neon, Render, Gemini) and tested the live app. Claude Code was used as an AI coding assistant for planning, code, tests, documentation, evals and Git.
 
 **Workflow:** feature branches with small commits, merged into `main`, which deploys automatically. The automated tests cover the safety rules, and the evals measure the agent.
 
