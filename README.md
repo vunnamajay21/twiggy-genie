@@ -38,12 +38,19 @@ Open a new terminal to go back to the local database.
 
 Choose **Quick demo** to start with a fresh test user. Things to try:
 
-- "something spicy under 300", then "make it two", then "swap it for something less spicy"
+- "something spicy", then "make it two", then "swap it for something less spicy"
+- "something spicy under 300", then "make it two" (300 covers the whole order, so Genie checks with you first)
 - "kuch teekha khana hai, 250 ke andar"
 - "something nice" (Genie asks one question)
-- the microphone button, in English or Hindi: speak, tap it again, check the words, then send. Gemini turns the recording into text, so it works in any modern browser
+- the microphone button: speak in English or Hindi, tap it again, check the words, then send
 
 Genie shows each tool call as it happens, keeps the cart panel live, and follows the order until it is delivered. It can use Gemini, Groq or both: `GENIE_MODELS` lists the models to try in order, and the next one takes over when one is busy.
+
+**Bonus features, all live:**
+
+- **Voice, in and out.** Gemini turns the recording into text, and the browser reads the answer aloud. Tested in Chrome and Brave.
+- **Hinglish and Hindi.** Genie answers in the language of the message, and understands "haan, kar do" as a yes.
+- **Time of day.** Suggestions change between breakfast, lunch, snacks and dinner.
 
 What Genie may do is limited by code, not by its prompt:
 
