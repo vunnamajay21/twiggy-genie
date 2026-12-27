@@ -1,12 +1,43 @@
 # Twiggy Genie
 
-Food ordering for AI assistants: a commerce API, an MCP server and Genie, a web agent that uses the same MCP tools.
+Twiggy lets you order food by chatting or speaking in English, Hindi or Hinglish, in our own web agent, Genie, or in any AI assistant that supports MCP.
+Every route goes through the same backend, where code, not the prompt, blocks unsafe dishes, enforces budgets and refuses any order without a confirmed preview.
+It is live, with 120 restaurants, 3,000 dishes and order tracking, and completed 39 of 40 sample tasks with no diet, allergen or budget violations.
 
 - **Chat with Genie:** https://twiggy-genie-ct8h.onrender.com
 - **MCP server:** `https://twiggy-genie-ct8h.onrender.com/mcp` (Streamable HTTP, bearer token)
 - **How it works:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
 To get a token for the live server, use the command in [Get a test token](#get-a-test-token) with `https://twiggy-genie-ct8h.onrender.com` in place of `http://localhost:8000`.
+
+## Test logins
+
+Judges don't need to sign up. On the [live site](https://twiggy-genie-ct8h.onrender.com), either choose **Quick demo** for a fresh user with any profile, or log in with:
+
+| Email | Password | Profile |
+|---|---|---|
+| `demo-veg@example.com` | `twiggy-demo` | Vegetarian, peanut allergy, Bengaluru, ₹500 |
+| `demo-nonveg@example.com` | `twiggy-demo` | Non-vegetarian, no allergies, Hyderabad, ₹3,000 |
+
+These two accounts are shared, so someone else's cart or chat may be there. For a private one, use Quick demo. For MCP, see [Get a test token](#get-a-test-token).
+
+## Feature status
+
+| Feature | Status | Where |
+|---|---|---|
+| M1 Sign up, log in, profile, per-user carts and orders | Done | [security.py](app/security.py), [users.py](app/routes/users.py) |
+| M2 Search filters, delivery time, carts, order lifecycle, closed restaurants | Done | [catalogue.py](app/catalogue.py), [cart.py](app/cart.py), [orders.py](app/orders.py) |
+| M3 MCP server with typed tools, tokens and confirmation ids | Done; tested with MCP Inspector and the official Python client | [mcp_server.py](app/mcp_server.py) |
+| M4 Genie: edits over several messages, one clarifying question, preview before ordering | Done | [agent.py](app/genie/agent.py) |
+| M5 Guardrails in code | Done | [safety.py](app/safety.py), [gate.py](app/genie/gate.py) |
+| M6 Evals | Done: 39 of 40 | [Evals](#evals) |
+| G1 Streaming replies with visible tool calls | Done | [chat.py](app/routes/chat.py) |
+| G2 Remembers favourites from past orders | Done | [memory.py](app/genie/memory.py) |
+| G3 Live order tracking in the chat | Done | [chat.py](app/routes/chat.py) |
+| Bonus: voice in and out | Done; tested in Chrome and Brave | [voice.py](app/genie/voice.py), [app.js](app/static/app.js) |
+| Bonus: Hinglish and Hindi | Done | [prompt.py](app/genie/prompt.py) |
+| Bonus: suggestions by time of day | Done | [prompt.py](app/genie/prompt.py), [app.js](app/static/app.js) |
+| Bonus: group orders, suggestions by weather | Not built | |
 
 ## Run locally
 
@@ -45,12 +76,6 @@ Choose **Quick demo** to start with a fresh test user. Things to try:
 - the microphone button: speak in English or Hindi, tap it again, check the words, then send
 
 Genie shows each tool call as it happens, keeps the cart panel live, and follows the order until it is delivered. It can use Gemini, Groq or both: `GENIE_MODELS` lists the models to try in order, and the next one takes over when one is busy.
-
-**Bonus features, all live:**
-
-- **Voice, in and out.** Gemini turns the recording into text, and the browser reads the answer aloud. Tested in Chrome and Brave.
-- **Hinglish and Hindi.** Genie answers in the language of the message, and understands "haan, kar do" as a yes.
-- **Time of day.** Suggestions change between breakfast, lunch, snacks and dinner.
 
 What Genie may do is limited by code, not by its prompt:
 
@@ -165,3 +190,20 @@ A free Render service sleeps after 15 minutes without visitors, and the next req
 uv run pytest
 uv run ruff check .
 ```
+
+## AI usage log
+
+**In the product:** Gemini 3.5 Flash-Lite chooses Genie's tool calls and writes its replies, with 3.1 Flash-Lite as the backup. The same models turn voice recordings into text.
+
+**In building it:** Claude Code (Claude Opus) planned the work with me and wrote most of the code, tests and documentation, ran the evals and handled Git. I chose the direction (Python, Gemini, test locally before deploying), set up GitHub, Neon, Render and Gemini, tried the live app and reported problems.
+
+Mistakes that testing caught, and what changed:
+
+| What went wrong | How it was found | Fix |
+|---|---|---|
+| Genie forgot a ₹150 limit and offered a ₹272 order | Evals | Code remembers the limit and the preview enforces it |
+| The model sent invalid search options | Test runs | Simpler tool schemas |
+| Replies sometimes took over 30 seconds | Timing the replies | A steadier model goes first, with a 10-second timeout |
+| An English message was answered in Hinglish | A short trial run | Code detects the language |
+| The microphone button did nothing, with no message | Trying the live site | The page records, and the server turns speech into text |
+| The backup model invented an order from silence | Testing the voice fix | Silence is refused before a model hears it |
