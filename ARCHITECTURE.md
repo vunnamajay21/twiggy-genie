@@ -88,13 +88,13 @@ It **acts** when the message names at least one thing to search for: a dish, a c
 
 This choice is made by the model, guided by the prompt. Code supports it with facts the model would otherwise have to fetch or guess: the current cart, the profile, the time, and the language to answer in.
 
-## Other decisions
+## Trade-offs
 
-- **Our own agent loop, no framework.** It is short, and it let us put the approval gate exactly where tools are run.
+- **Our own agent loop, no framework.** It is short, and it let us put the approval gate exactly where tools are run. The cost: we maintain streaming, retries and switching models ourselves.
 - **Plain JSON schemas for the model.** References and "or null" types are flattened, because the model sent invalid values with the originals.
 - **Two models.** If one is busy, fails or is silent for 10 seconds, the next takes over.
-- **Voice goes through our server.** Speech recognition built into browsers doesn't work in all of them, so the page records and Gemini writes down the words. Silence is refused in code, because a model given silence once invented an order. The words wait in the message box, so a misheard "yes" can't place an order.
-- **No background worker.** An order's status is worked out from the time since it was placed, so a restart or sleeping server loses nothing.
+- **Voice goes through our server.** Speech recognition built into browsers doesn't work in all of them, so the page records and Gemini writes down the words. Silence is refused in code, because a model given silence once invented an order. The words wait in the message box, so a misheard "yes" can't place an order. The cost: one more tap, about 3 seconds and one more model request.
+- **No background worker.** An order's status is worked out from the time since it was placed, so a restart or sleeping server loses nothing. The cost: a real restaurant's updates would need a different design.
 - **Stateless MCP.** Any request can be answered after a restart, without a session.
 - **Delivery time** is cooking time plus travel: straight-line distance × 1.3 for roads, at 25 km/h.
 
